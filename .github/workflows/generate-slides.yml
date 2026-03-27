@@ -1,0 +1,63 @@
+name: Generate Slide Deck
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'Slide deck topic (e.g. "Q1 Progress Update")'
+        required: false
+        default: ''
+      text_content:
+        description: 'Paste source text directly (alternative to topic)'
+        required: false
+        default: ''
+      slides:
+        description: 'Number of slides (3-30)'
+        required: false
+        default: '8'
+      output_filename:
+        description: 'Output filename without .pptx extension'
+        required: false
+        default: 'output'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate slides
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          SLIDES="${{ inputs.slides }}"
+          OUTPUT="${{ inputs.output_filename }}.pptx"
+          TEXT="${{ inputs.text_content }}"
+          TOPIC="${{ inputs.topic }}"
+
+          if [ -n "$TEXT" ]; then
+            printf '%s' "$TEXT" > input_text.txt
+            python main.py --text input_text.txt --slides "$SLIDES" --output "$OUTPUT"
+          elif [ -n "$TOPIC" ]; then
+            python main.py --topic "$TOPIC" --slides "$SLIDES" --output "$OUTPUT"
+          else
+            echo "Error: provide either a topic or text_content input." >&2
+            exit 1
+          fi
+
+      - name: Upload slide deck artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: slide-deck
+          path: '${{ inputs.output_filename }}.pptx'
+          retention-days: 7
